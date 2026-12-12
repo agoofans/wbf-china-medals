@@ -1,185 +1,318 @@
+'use strict';
 const DATA = window.WBF_DATA;
-const PAGE_SIZE = 20;
-const state = { eventPage: 1, playerPage: 1 };
-
-const $ = (selector) => document.querySelector(selector);
-const $$ = (selector) => [...document.querySelectorAll(selector)];
-const text = (value) => value === null || value === undefined || value === "" ? "—" : String(value);
-const number = (value) => Number(value || 0).toFixed(2);
-const medalClass = (medal) => medal?.includes("金") ? "gold" : medal?.includes("银") ? "silver" : "bronze";
-const escapeHtml = (value) => text(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[char]);
-const urls = (value) => String(value || "").split(/\n+/).map((item) => item.trim()).filter((item) => /^https?:\/\//.test(item));
-const sourceLinks = (value) => urls(value).map((url, index) => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">官方来源 ${index + 1} ↗</a>`).join("") || "<span>—</span>";
-const playerDisplayName = (player) => player.bestChineseName || player.englishName;
-const playerSecondaryName = (player) => player.bestChineseName ? player.englishName : "";
-
-function populateSummary() {
-  const meta = DATA.meta;
-  $("#data-through").textContent = meta.dataThrough;
-  $("#latest-event").textContent = `最新完赛节点：${meta.latestCompletedEvent}`;
-  $("#hero-gold").textContent = number(meta.officialAlignedEstimate.gold);
-  $("#gold-total").textContent = number(meta.officialAlignedEstimate.gold);
-  $("#silver-total").textContent = number(meta.officialAlignedEstimate.silver);
-  $("#bronze-total").textContent = number(meta.officialAlignedEstimate.bronze);
-  $("#medal-total").textContent = number(meta.officialAlignedEstimate.total);
-  $("#scope-note-text").textContent = `逐项可落实到具体赛事的记录合计 ${number(meta.auditable.gold)} 金、${number(meta.auditable.silver)} 银、${number(meta.auditable.bronze)} 铜；另保留WBF截至2023年的国家级未拆分调整 0金、1银、5铜，不强行分配给项目或个人。`;
+const $ = sel => document.querySelector(sel);
+const $$ = sel => [...document.querySelectorAll(sel)];
+const escapeHtml = value => String(value ?? '').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+const fmt = value => value.toFixed(2);
+const keys = ['gold','silver','bronze','total'];
+const labels = ['金牌','银牌','铜牌','总计'];
+const colors = ['#daa12d','#8496ae','#bc7144','#235dc3'];
+const players = new Map(DATA.players.map(p=>[p.englishName,p]));
+const displayName = name => players.get(name)?.bestChineseName || name;
+const events = [...DATA.events].reverse().sort((a,b)=>b.year-a.year);
+const names = e => e.chinaPlayers.split('；');
+const base = DATA.meta;
+const firstYear = Math.min(...events.map(e=>e.year));
+const endYear = Math.max(...events.map(e=>e.year));
+const pageSize=10;
+const state={basis:'officialAlignedEstimate',mode:'sum',eventPage:1,playerPage:1,hidden:new Set(),panel:'events'};
+const asButton=(attribute,id,label)=>`<button data-${attribute}="${escapeHtml(id)}">${escapeHtml(label)}</button>`;
+const teamNames={'CHINA 2':'中国二队','JIANGSU RUNTAI':'江苏润泰','CHINA':'中国队'};
+const category=e=>/BAM/.test(e.event)?'一副一比':/Pairs|双人/.test(e.event)?'双人':/Individual|个人/.test(e.event)?'个人':'团体';
+function eventName(e) {
+  const title=e.event.match(/[\u4e00-\u9fff]+$/)?.[0];
+  if(title)return /^U\d+/.test(e.event)?e.event.split(' ')[0]+' '+title:title;
+  return (e.event.match(/^U\d+/)?.[0]||'青年')+' '+(e.event.includes('Women')?'女子':'')+category(e);
 }
-
-function renderMedalTrend() {
-  const eventYears = DATA.events.map((event) => Number(event.year)).filter(Number.isFinite);
-  const firstYear = Math.min(...eventYears);
-  const lastYear = Math.max(...eventYears);
-  const totals = { gold: 0, silver: 0, bronze: 0 };
-  const points = [];
-  for (let year = firstYear; year <= lastYear; year += 1) {
-    DATA.events.filter((event) => Number(event.year) === year).forEach((event) => {
-      totals.gold += Number(event.fraction?.gold || 0);
-      totals.silver += Number(event.fraction?.silver || 0);
-      totals.bronze += Number(event.fraction?.bronze || 0);
-    });
-    if (year === 2023) {
-      totals.gold += Number(DATA.meta.unallocatedHistoricalAdjustment?.gold || 0);
-      totals.silver += Number(DATA.meta.unallocatedHistoricalAdjustment?.silver || 0);
-      totals.bronze += Number(DATA.meta.unallocatedHistoricalAdjustment?.bronze || 0);
-    }
-    points.push({ year, ...totals, total: totals.gold + totals.silver + totals.bronze });
+function teamName(e){
+  if(category(e)==='双人')return e.lineup.split('；').map(t=>displayName(t.split(' [')[0])).join(' / ');
+  if(category(e)==='个人')return displayName(e.chinaPlayers);
+  return teamNames[e.team]||e.team;
+}
+function medal(index,id) {
+  const stops=[
+    ['#ac650e','#ffdf76','#fff2b2','#e29722','#ffcb53'],
+    ['#8491a4','#d8e1f0','#fff','#9baabe','#d5dfee'],
+    ['#93411f','#f0a46c','#ffe0b8','#c1683b','#eea468']
+  ][index];
+  if(index===3)return `<svg viewBox="0 0 52 52" width="48" height="48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M24 45C3 35 4 17 14 8M28 45C49 35 48 17 38 8"/></g><g fill="currentColor">${[1,-1].map(d=>`<g transform="translate(26 26) scale(${d} 1)">${[0,1,2,3,4,5].map(i=>`<g transform="rotate(${i*21-50})"><path d="M-17 3Q-24-1-22-6Q-17-2-17 3M-17 3Q-16-4-11-6Q-11-1-17 3"/></g>`).join('')}</g>`).join('')}<path d="M26 12c-3 6-11 9-11 15 0 6 7 8 10 3 0 3-1 5-4 7h10c-3-2-4-4-4-7 3 5 10 3 10-3 0-6-8-9-11-15Z"/></g></svg>`;
+  return `<svg viewBox="0 0 44 54" width="40" height="50" aria-hidden="true"><defs><linearGradient id="${id}" x2=".8" y2="1">${stops.map((s,i)=>`<stop offset="${i/4}" stop-color="${s}"/>`).join('')}</linearGradient></defs>
+  <path d="M6 2h12l11 18H17Z" fill="#b32d35"/><path d="M26 2h12L27 20H15Z" fill="#ed4545"/><path d="M10 2h2l7 11-1 2ZM32 2h2l-9 15h-2Z" fill="#ffd7aa"/>
+  <circle cx="22" cy="33" r="18.5" fill="url(#${id})" stroke="${stops[2]}" stroke-width=".8"/>
+  <circle cx="22" cy="33" r="15" fill="none" stroke="${stops[0]}" stroke-width="1.1"/><circle cx="22" cy="33" r="13.3" fill="none" stroke="${stops[2]}" opacity=".8"/>
+  <path d="M22 23l2.8 6.4 7 .7-5.3 4.7 1.5 7-6-3.6-6 3.6 1.5-7-5.3-4.7 7-.7Z" fill="${stops[0]}" opacity=".82" stroke="${stops[2]}" stroke-width=".8"/></svg>`;
+}
+function summary(){
+  $('#end-year').textContent=endYear;
+  $('#data-through').textContent=base.dataThrough;
+  $('#coverage').innerHTML=`<span class="wide">收录 </span><strong>${base.eventCount}</strong> 条<span class="wide">世界赛获奖</span>记录<span>·</span><strong>${base.playerCount}</strong> 名<span class="wide">中国</span>选手<span>·</span><strong>${base.playerMedalRows}</strong> 获奖人次`;
+  $('#medals').innerHTML=keys.map((k,i)=>`<div class="stat">${medal(i,'stat'+i)}<div><span>${labels[i]}</span><strong>${fmt(base[state.basis][k])}</strong></div></div>`).join('');
+  $('#basis-label').textContent=state.basis==='auditable'?'逐项折算':'公报基准推算';
+}
+function latestRows(){
+  $('#latest').innerHTML=events.slice(0,4).map((e,i)=>`<button class="latest" data-event="${e.uid}">
+    <span class="medal-icon">${medal(e.rank-1,'recent'+i)}</span>
+    <span class="win"><strong>${escapeHtml(eventName(e))} <em class="${keys[e.rank-1]}">${e.medal}</em></strong>
+      <small>${escapeHtml(teamName(e))}</small></span>
+    <span class="when">${e.date.slice(-10).replaceAll('-','.')}<small>${escapeHtml(e.location.split('，')[0])}</small></span>
+    </button>`).join('');
+}
+function setBasis(open) {
+  $('#bases').hidden=!open;
+  $('#basis').setAttribute('aria-expanded',String(open));
+}
+$('#basis').onclick=()=>setBasis($('#bases').hidden);
+$$('[data-base]').forEach(b=>b.onclick=()=>{
+  state.basis=b.dataset.base;
+  $$('[data-base]').forEach(x=>x.setAttribute('aria-pressed',String(b===x)));
+  setBasis(false);$('#basis').focus();summary();drawChart();
+});
+const chart=$('#medal-trend'),tip=$('#tooltip');
+const series=[3,0,1,2];
+$('#legend').innerHTML=series.map(i=>`<button data-key="${i}" aria-pressed="true" style="--c:${colors[i]}"><i></i>${labels[i]}</button>`).join('');
+function points(){
+  const acc=[0,0,0,0],rows=[];
+  for(let year=firstYear;year<=endYear;year++){
+    const values=[0,0,0,0];
+    for(const e of events) if(e.year===year)values[e.rank-1]+=e.fraction.chinaShare;
+    const aligned=state.mode==='sum' && state.basis!=='auditable' && year===2023;
+    if(aligned)for(let k=0;k<3;k++)values[k]+=base.unallocatedHistoricalAdjustment[keys[k]];
+    values[3]=values[0]+values[1]+values[2];
+    for(let i=0;i<4;i++)acc[i]+=values[i];
+    rows.push({year,values:state.mode==='year'?values:acc.slice()});
   }
+  return rows;
+}
+let index=-1,metrics;
+function drawChart(){
+  const w=chart.clientWidth,h=chart.clientHeight;
+  if(!w||!h)return;
+  hidePoint();
+  const rows=points(),visible=series.filter(i=>!state.hidden.has(i));
+  const annual=state.mode==='year';
+  const top=Math.max(...rows.flatMap(r=>visible.map(i=>r.values[i])));
+  const step=[1,2,3,4,5,10,15,20,25,30].find(s=>Math.ceil(top/s)<=6)||40;
+  const max=Math.ceil(top/step)*step;
+  const pad={l:33,t:14,b:32,r:18};
+  const width=w-pad.l-pad.r,height=h-pad.b-pad.t;
+  const dx=width/(rows.length-1);
+  const x=i=>pad.l+i*dx,y=v=>pad.t+height-height*v/max;
+  metrics={w,h,rows,x,y,dx,visible};
+  const ticks=w>540?[1991,1995,2000,2005,2010,2015,2020,endYear]:w>400?[1991,1998,2005,2012,2019,endYear]:[1991,2000,2009,2018,endYear];
+  let svg=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="#4684eb" stop-opacity=".21"/><stop offset="1" stop-color="#4884ea" stop-opacity=".01"/></linearGradient></defs>`;
+  for(let v=0;v<=max;v+=step)svg+=`<line x1="${pad.l}" x2="${w-pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="#dce3ef" stroke-dasharray="${v?'4 4':'none'}"/><text x="${pad.l-10}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  for(const year of ticks) svg+=`<text x="${x(year-firstYear)}" y="${h-6}" text-anchor="middle">${year}</text>`;
+  for(const k of visible){
+    const d=rows.map((row,i)=>`${i?'L':'M'}${x(i).toFixed(1)} ${y(row.values[k]).toFixed(1)}`).join(' ');
+    if(k===3)svg+=`<path d="${d}V${y(0)}H${pad.l}Z" fill="url(#wash)"/>`;
+    svg+=`<path d="${d}" stroke="${colors[k]}" stroke-linecap="round" stroke-linejoin="round" stroke-width="${k===3?2.8:2.25}" fill="none"/><circle cx="${x(rows.length-1)}" cy="${y(rows.at(-1).values[k])}" r="4.1" fill="${colors[k]}" stroke="white" stroke-width="1.5"/>`;
+  }
+  chart.innerHTML=svg+'<g id="cursor"></g></svg>';
+  chart.setAttribute('aria-label',`${firstYear} 至 ${endYear} 年${annual?'年度新增（仅逐项折算）':'累计'}奖牌走势，左右键查看，回车查询对应年份。`);
+  $('#chart-note').textContent=annual?'年度仅显示当年逐项折算的奖牌。':state.basis==='auditable'?'按获奖阵容逐项折算，未分配的历史差额不计入。':'2023 年累计值含公报中未分配到单项的 1 银、5 铜。';
+}
+function hidePoint(){index=-1;tip.hidden=true;if($('#cursor'))$('#cursor').innerHTML='';}
+function showPoint(i){
+  if(!metrics)return;
+  const {w,h,rows,x,y,visible}=metrics;
+  index=Math.max(0,Math.min(rows.length-1,i));
+  const {values,year}=rows[index];
+  $('#cursor').innerHTML=`<line x1="${x(index)}" x2="${x(index)}" y1="8" y2="${h-32}" stroke="#647892" stroke-dasharray="3 3"/>`+visible.map(k=>`<circle cx="${x(index)}" cy="${y(values[k])}" r="4" stroke="#fff" stroke-width="1.6" fill="${colors[k]}"/>`).join('');
+  tip.innerHTML=`<strong>${year} 年 · ${state.mode==='year'?'年度':'累计'}</strong>`+visible.map(k=>`<span><i style="background:${colors[k]}"></i>${labels[k]} <b>${fmt(values[k])}</b></span>`).join('');
+  tip.hidden=false;
+  tip.style.left=Math.max(0,Math.min(w-tip.offsetWidth,x(index)>w*.53?x(index)-tip.offsetWidth-12:x(index)+12))+'px';
+  chart.setAttribute('aria-label',tip.innerText);
+}
+function handlePoint(e){if(metrics)showPoint(Math.round((e.clientX-chart.getBoundingClientRect().left-metrics.x(0))/metrics.dx));}
+chart.onpointermove=handlePoint;
+chart.onpointerdown=handlePoint;
+chart.onpointerleave=e=>{if(e.pointerType!=='touch')hidePoint();};
+chart.onblur=hidePoint;
+chart.onkeydown=e=>{
+  if(e.key==='Escape')hidePoint();
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();showPoint(index<0?endYear-firstYear:index+(e.key==='ArrowLeft'?-1:1));}
+  if(e.key==='Enter'&&index>=0)yearFilter(firstYear+index);
+};
+chart.onclick=e=>{if(e.pointerType!=='touch'&&index>=0)yearFilter(firstYear+index);};
+$$('[data-mode]').forEach(b=>b.onclick=()=>{
+  state.mode=b.dataset.mode;$$('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',String(b===x)));drawChart();
+});
+$$('[data-key]').forEach(b=>b.onclick=()=>{
+  const k=Number(b.dataset.key);
+  if(state.hidden.has(k))state.hidden.delete(k);
+  else if(state.hidden.size===3)state.hidden.clear();
+  else state.hidden.add(k);
+  $$('[data-key]').forEach(x=>x.setAttribute('aria-pressed',String(!state.hidden.has(+x.dataset.key))));drawChart();
+});
+new ResizeObserver(drawChart).observe(chart);
 
-  const width = 980;
-  const height = 430;
-  const plot = { left: 58, right: 24, top: 28, bottom: 48 };
-  const plotWidth = width - plot.left - plot.right;
-  const plotHeight = height - plot.top - plot.bottom;
-  const maxValue = Math.max(...points.map((point) => point.total));
-  const yMax = Math.ceil(maxValue / 20) * 20;
-  const x = (year) => plot.left + ((year - firstYear) / (lastYear - firstYear)) * plotWidth;
-  const y = (value) => plot.top + plotHeight - (value / yMax) * plotHeight;
-  const series = [
-    { key: "gold", label: "金牌", color: "#c7912f", width: 3 },
-    { key: "silver", label: "银牌", color: "#7b8796", width: 3 },
-    { key: "bronze", label: "铜牌", color: "#a8643c", width: 3 },
-    { key: "total", label: "总计", color: "#071b2e", width: 4 },
-  ];
-  const yTicks = Array.from({ length: 7 }, (_, index) => (yMax / 6) * index);
-  const xTicks = [...new Set([firstYear, 1995, 2000, 2005, 2010, 2015, 2020, 2023, lastYear].filter((year) => year >= firstYear && year <= lastYear))];
-  const grid = yTicks.map((value) => `<g><line x1="${plot.left}" y1="${y(value)}" x2="${width - plot.right}" y2="${y(value)}" class="chart-grid-line"/><text x="${plot.left - 11}" y="${y(value) + 4}" text-anchor="end" class="chart-axis-label">${Math.round(value)}</text></g>`).join("");
-  const years = xTicks.map((year) => `<text x="${x(year)}" y="${height - 17}" text-anchor="middle" class="chart-axis-label">${year}</text>`).join("");
-  const lines = series.map((item) => {
-    const path = points.map((point, index) => `${index ? "L" : "M"}${x(point.year).toFixed(2)},${y(point[item.key]).toFixed(2)}`).join(" ");
-    const last = points.at(-1);
-    return `<path d="${path}" fill="none" stroke="${item.color}" stroke-width="${item.width}" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(last.year)}" cy="${y(last[item.key])}" r="5" fill="${item.color}"><title>${item.label} ${last.year}：${number(last[item.key])}</title></circle>`;
-  }).join("");
-  const adjustmentX = x(2023);
-  $("#medal-trend").innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${firstYear}年至${lastYear}年中国累计金牌、银牌、铜牌和总奖牌数变化图"><g>${grid}<line x1="${adjustmentX}" y1="${plot.top}" x2="${adjustmentX}" y2="${plot.top + plotHeight}" class="adjustment-line"/><text x="${adjustmentX - 7}" y="${plot.top + 13}" text-anchor="end" class="adjustment-label">2023官方调整</text>${lines}${years}</g></svg>`;
+// Archive search accepts both WBF name order and surname-first spelling.
+const compact=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[^a-z0-9\u3400-\u9fff]/g,'');
+const alias=name=>[name,name.split(' ').reverse().join(' '),name.split(' ').at(-1)+name.split(' ').slice(0,-1).join(''),displayName(name)].map(compact).join('|');
+const eventIndex=new Map(events.map(e=>[e.uid,[e.date,e.event,e.recordId,e.location,e.championship,e.team,e.lineup,e.medal,eventName(e),teamName(e),category(e)].map(compact).join('|')+'|'+names(e).map(alias).join('|')]));
+const searchWords=s=>s.trim().split(/\s+/).map(compact).filter(Boolean);
+const matches=(s,q)=>q.every(t=>s.includes(t));
+const titles=e=>e.event.includes(' ' + eventName(e))?e.event.split(' '+eventName(e))[0]:e.event;
+const day=e=>e.date.includes('—')?e.date.split('—')[1]:e.date;
+const chip=e=>`<span class="chip ${keys[e.rank-1]}">${e.medal}</span>`;
+const eventRows=events.map(e=>`<tr data-event="${e.uid}">
+  <td><strong>${escapeHtml(day(e))}</strong><small>${escapeHtml(e.location)}</small></td>
+  <td>${asButton('event',e.uid,eventName(e))}<small>${escapeHtml(e.championship)}</small></td>
+  <td>${chip(e)}</td>
+  <td><strong>${escapeHtml(teamName(e))}</strong><small>${escapeHtml(category(e)==='双人'?e.team:names(e).map(displayName).join('、'))}</small></td>
+  <td><strong>${(100*e.fraction.chinaShare).toFixed(1).replace(/\.0$/,'')}%</strong><small>${e.chinaPlayerCount}/${e.fraction.lineupCount} CHN</small></td>
+  </tr>`);
+function playerRow(p,rank){
+ return `<tr data-player="${escapeHtml(p.englishName)}"><td><b class="rank r${rank}">${rank}</b></td><td>${asButton('player',p.englishName,displayName(p.englishName))}${p.bestChineseName?`<small>${escapeHtml(p.englishName)}</small>`:''}</td><td>${p.gold}</td><td>${p.silver}</td><td>${p.bronze}</td><td><b>${p.total}</b></td></tr>`;
 }
 
-function renderPreviews() {
-  $("#leader-preview").innerHTML = DATA.players.slice(0, 6).map((player) => `
-    <button class="leader-row" data-player="${escapeHtml(player.englishName)}">
-      <span class="rank-number">${player.rank}</span>
-      <span class="leader-name"><strong>${escapeHtml(playerDisplayName(player))}</strong>${playerSecondaryName(player) ? `<small>${escapeHtml(playerSecondaryName(player))}</small>` : ""}</span>
-      <span class="leader-medals"><span class="g">${player.gold}G</span><span class="s">${player.silver}S</span><span class="b">${player.bronze}B</span></span>
-    </button>`).join("");
-  const latest = [...DATA.events].sort((a, b) => Number(b.year) - Number(a.year) || b.uid.localeCompare(a.uid)).slice(0, 6);
-  $("#latest-preview").innerHTML = latest.map((event) => `
-    <button class="latest-row" data-event="${escapeHtml(event.uid)}">
-      <span class="latest-date">${escapeHtml(event.date)}</span>
-      <span><strong>${escapeHtml(event.event)}</strong><small>${escapeHtml(event.team)}</small></span>
-      <span class="medal-chip ${medalClass(event.medal)}">${escapeHtml(event.medal)}</span>
-    </button>`).join("");
+$('#event-year').insertAdjacentHTML('beforeend',Array.from({length:endYear-firstYear+1},(_,i)=>`<option value="${endYear-i}">${endYear-i} 年</option>`).join(''));
+$('#ne').textContent=base.eventCount;$('#np').textContent=base.playerCount;
+function render(kind){
+  const isEvents=kind==='event',pageKey=kind+'Page';
+  let rows;
+  if(isEvents){
+    const q=searchWords($('#event-search').value);
+    const year=$('#event-year').value,medal=$('#event-medal').value,type=$('#event-type').value,mix=$('#event-foreign').value;
+    const filtered=events.filter(e=>(!year||e.year===+year)&&(!medal||e.medal===medal)&&(!type||category(e)===type)&&(!mix||mix===e.hasForeigners)&&matches(eventIndex.get(e.uid),q));
+    rows=filtered.map(e=>eventRows[events.indexOf(e)]);
+    $('#event-count').textContent=`共 ${rows.length} 条获奖记录 · 逐项折算 ${fmt(filtered.reduce((n,e)=>n+e.fraction.chinaShare,0))} 枚`;
+  }else{
+    const q=searchWords($('#player-search').value),byTotal=$('#player-sort').value==='total';
+    const sorted=byTotal?[...DATA.players].sort((a,b)=>b.total-a.total||a.rank-b.rank):DATA.players;
+    let rank=1;
+    rows=sorted.map((p,i)=>{
+     if(!i||p.total!==sorted[i-1].total)rank=i+1;
+     return matches(alias(p.englishName),q)?playerRow(p,byTotal?rank:p.rank):null;
+    }).filter(Boolean);
+    $('#player-count').textContent=`共 ${rows.length} 名选手 · 个人奖牌按获奖次数统计`;
+  }
+  const pages=Math.ceil(rows.length/pageSize);
+  const page=state[pageKey]=Math.max(1,Math.min(state[pageKey],pages));
+  const target=$('#'+kind+'-table');
+  target.innerHTML=rows.length ? rows.slice((page-1)*pageSize,page*pageSize).join('') : `<tr class="empty"><td colspan="${isEvents?5:6}">没有找到匹配的${isEvents?'赛事':'选手'}。<button data-reset="${kind}">清除筛选</button></td></tr>`;
+  const control=(n,title,disabled=false,chosen=false)=>`<button data-page="${n}" data-kind="${kind}" ${disabled?'disabled':''} ${chosen?'aria-current="page"':''}>${title}</button>`;
+  let pager=control(page-1,'上一页',page===1);
+  let last=0;
+  for(let i=1;i<=pages;i++)if(i===1||i===pages||Math.abs(page-i)<=1){
+    if(i-last>1)pager+='<span>…</span>';
+    pager+=control(i,i,false,i===page);last=i;
+  }
+  $('#'+kind+'-pager').innerHTML=pages>1?pager+control(page+1,'下一页',page===pages):'';
 }
-
-function setupTabs() {
-  $$(".tab").forEach((tab) => tab.addEventListener("click", () => activateTab(tab.dataset.tab)));
-  $$('[data-jump]').forEach((button) => button.addEventListener("click", () => activateTab(button.dataset.jump, true)));
+for(const kind of ['event','player']){
+ $$('#'+kind+'s-panel .filters input, #'+kind+'s-panel .filters select').forEach(el=>el.addEventListener('input',()=>{state[kind+'Page']=1;render(kind);}));
 }
-
-function activateTab(name, scroll = false) {
-  $$(".tab").forEach((tab) => { const active = tab.dataset.tab === name; tab.classList.toggle("active", active); tab.setAttribute("aria-selected", active); });
-  $$(".panel").forEach((panel) => panel.classList.toggle("active", panel.dataset.panel === name));
-  if (scroll) $("#records").scrollIntoView({ behavior: "smooth", block: "start" });
+function reset(kind){
+ const controls=$$('#'+kind+'s-panel .filters input, #'+kind+'s-panel .filters select');
+ controls.forEach(c=>c.value=c.options?c.options[0].value:'');
+ state[kind+'Page']=1;render(kind);
 }
-
-function setupEventFilters() {
-  const years = [...new Set(DATA.events.map((event) => event.year))].sort((a, b) => b - a);
-  $("#event-year").insertAdjacentHTML("beforeend", years.map((year) => `<option value="${year}">${year}</option>`).join(""));
-  ["#event-search", "#event-medal", "#event-year", "#event-foreign"].forEach((selector) => {
-    $(selector).addEventListener("input", () => { state.eventPage = 1; renderEvents(); });
+function yearFilter(year){
+ reset('event');$('#event-year').value=year;render('event');hidePoint();gotoSection('events');
+}
+function pageNav(key){
+  $$('#nav a').forEach(a=>{
+    if(a.hash==='#'+key)a.setAttribute('aria-current','location');
+    else a.removeAttribute('aria-current');
   });
-  $("#event-prev").addEventListener("click", () => { state.eventPage -= 1; renderEvents(); });
-  $("#event-next").addEventListener("click", () => { state.eventPage += 1; renderEvents(); });
 }
-
-function filteredEvents() {
-  const query = $("#event-search").value.trim().toLowerCase();
-  const medal = $("#event-medal").value;
-  const year = $("#event-year").value;
-  const foreigners = $("#event-foreign").value;
-  return DATA.events.filter((event) => {
-    const haystack = [event.date, event.location, event.championship, event.event, event.team, event.chinaPlayers, event.lineup].join(" ").toLowerCase();
-    return (!query || haystack.includes(query)) && (!medal || event.medal === medal) && (!year || String(event.year) === year) && (!foreigners || event.hasForeigners === foreigners);
-  }).sort((a, b) => Number(b.year) - Number(a.year) || b.uid.localeCompare(a.uid));
+function goPanel(name){
+ state.panel=name;
+ for(const k of ['events','players']){
+  $('#'+k+'-panel').hidden=k!==name;
+  if(k===name)$('#'+k).setAttribute('aria-current','page');
+  else $('#'+k).removeAttribute('aria-current');
+ }
+ pageNav(name);
 }
-
-function renderEvents() {
-  const filtered = filteredEvents();
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  state.eventPage = Math.min(state.eventPage, pages);
-  const page = filtered.slice((state.eventPage - 1) * PAGE_SIZE, state.eventPage * PAGE_SIZE);
-  $("#event-count").textContent = `${filtered.length} 条获奖记录`;
-  $("#event-page").textContent = `${state.eventPage} / ${pages}`;
-  $("#event-prev").disabled = state.eventPage <= 1;
-  $("#event-next").disabled = state.eventPage >= pages;
-  $("#event-table").innerHTML = page.map((event) => `
-    <tr data-event="${escapeHtml(event.uid)}">
-      <td><span class="cell-primary">${escapeHtml(event.date)}</span><span class="cell-secondary">${escapeHtml(event.location)}</span></td>
-      <td><span class="cell-primary">${escapeHtml(event.event)}</span><span class="cell-secondary">${escapeHtml(event.championship)}</span></td>
-      <td><span class="medal-chip ${medalClass(event.medal)}">${escapeHtml(event.medal)}</span></td>
-      <td><span class="cell-primary">${escapeHtml(event.team)}</span><span class="cell-secondary">${escapeHtml(event.chinaPlayers)}</span></td>
-      <td><span class="share-value">${Math.round(Number(event.fraction?.chinaShare || 0) * 100)}%</span><span class="cell-secondary">${event.fraction?.chinaCount || 0}/${event.fraction?.lineupCount || 0} CHN</span></td>
-    </tr>`).join("");
-  $("#event-cards").innerHTML = page.map((event) => `
-    <article class="mobile-card" data-event="${escapeHtml(event.uid)}"><div class="mobile-card-head"><div><h4>${escapeHtml(event.event)}</h4><small>${escapeHtml(event.date)} · ${escapeHtml(event.location)}</small></div><span class="medal-chip ${medalClass(event.medal)}">${escapeHtml(event.medal)}</span></div><p>${escapeHtml(event.team)}<br />中国份额 ${Math.round(Number(event.fraction?.chinaShare || 0) * 100)}%</p></article>`).join("");
+function gotoSection(key,update=true){
+ if(key==='records')key='events';
+ if(!['events','players','top','feedback','method'].includes(key))return;
+ const archive=['events','players'].includes(key);
+ if(archive)goPanel(key);
+ if(update&&location.hash!=='#'+key)history.pushState(null,'','#'+key);
+ (archive?$('#records'):$('#'+key)).scrollIntoView({block:'start'});
+ pageNav(key);
 }
-
-function setupPlayerFilters() {
-  ["#player-search", "#player-sort"].forEach((selector) => $(selector).addEventListener("input", () => { state.playerPage = 1; renderPlayers(); }));
-  $("#player-prev").addEventListener("click", () => { state.playerPage -= 1; renderPlayers(); });
-  $("#player-next").addEventListener("click", () => { state.playerPage += 1; renderPlayers(); });
+function menu(open){$('#menu').setAttribute('aria-expanded',String(open));$('#menu').setAttribute('aria-label',open?'关闭导航':'展开导航');$('#nav').classList.toggle('open',open);}
+$('#menu').onclick=()=>menu(!$('#nav').classList.contains('open'));
+window.onhashchange=()=>gotoSection(location.hash.slice(1)||'top',false);
+let scrollPending=false;
+window.addEventListener('scroll',()=>{
+ if(scrollPending)return;scrollPending=true;
+ requestAnimationFrame(()=>{
+   scrollPending=false;
+   pageNav($('#feedback').getBoundingClientRect().top<155?'feedback':$('#method').getBoundingClientRect().top<155?'method':$('#records').getBoundingClientRect().top<155?state.panel:'top');
+ });
+},{passive:true});
+const links=s=>[...new Set(String(s||'').split('\n'))].filter(x=>/^https?:\/\//.test(x)).map((url,i)=>{
+ const label=url.includes('sport.gov.cn')?'体育总局报道':url.includes('TotalPairs')?'双人赛成绩':url.includes('TeamPortal')?'参赛名单':url.includes('worldbridge.org/2026/09/')?'WBF 战报':/\.pdf/i.test(url)?'赛事公报':url.includes('peopleforscrapif')?'WBF 个人履历':url.includes('wbfmasterpoints')?'WBF 奖牌库':url.includes('championships.worldbridge.org')?'WBF 赛事官网':'WBF 成绩档案';
+ return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${label}${i>0&&label==='WBF 成绩档案'?' '+(i+1):''}</a>`;
+}).join('');
+function methodology(){
+ $('#explain').textContent=`逐项折算共 ${fmt(base.auditable.total)} 枚。计入 2023 年公报的 1 银、5 铜差额后，累计推算为 ${fmt(base.officialAlignedEstimate.total)} 枚。`;
+ $('#method-list').innerHTML=DATA.methodology.map(m=>`<details><summary>${escapeHtml(m.item)}<small>${escapeHtml(m.rule)}</small></summary><p>${escapeHtml(m.handling)}</p>
+ ${m.item==='项目边界'?`<h3>2026 卡托维兹同期赛果 · 不计入主榜</h3>${DATA.supplement.map(([ev,team,place,roster])=>`<p><strong>${escapeHtml(ev)} · ${place} · ${escapeHtml(team)}</strong><br>${escapeHtml(roster)}</p>`).join('')}`:''}
+ <div class="links">${links(m.source)}</div></details>`).join('');
 }
-
-function filteredPlayers() {
-  const query = $("#player-search").value.trim().toLowerCase();
-  const sort = $("#player-sort").value;
-  const result = DATA.players.filter((player) => {
-    const haystack = `${player.englishName} ${player.bestChineseName || ""}`.toLowerCase();
-    return !query || haystack.includes(query);
-  });
-  if (sort === "gold") result.sort((a, b) => b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze || a.englishName.localeCompare(b.englishName));
-  else if (sort === "total") result.sort((a, b) => b.total - a.total || b.gold - a.gold || a.englishName.localeCompare(b.englishName));
-  else result.sort((a, b) => a.rank - b.rank || a.englishName.localeCompare(b.englishName));
-  return result;
+const dialog=$('#detail-dialog');
+let stack=[];
+function openDetail(type,key,remember=true){
+ let content='';
+ if(type==='event'){
+   const e=events.find(e=>e.uid===key);
+   if(!e)return;
+   const {chinaCount,lineupCount,chinaShare}=e.fraction;
+   const roster=e.lineup.split('；').map(line=>{
+     const [p,nbo]=line.split(' [');
+     const label=escapeHtml(displayName(p));
+     return nbo==='CHN]'?`<button data-player="${escapeHtml(p)}">${label}${p===displayName(p)?'':`<small>${escapeHtml(p)}</small>`}</button>`:`<span>${escapeHtml(p)}<small>${escapeHtml(nbo.slice(0,-1))}</small></span>`;
+   }).join('');
+   content=`<div class="kicker">${e.recordId}　·　${escapeHtml(e.championship)}</div>
+   <h2 id="dialog-title">${escapeHtml(eventName(e))} ${chip(e)}</h2>
+   <p>${escapeHtml(titles(e))} · ${escapeHtml(e.location)}<br>${escapeHtml(e.date.replace('—',' 至 '))}</p>
+   <div class="facts"><span>${e.rank===3&&e.uid==='WBF-103-103'?'并列第三':'第 '+e.rank+' 名'}<b>${escapeHtml(teamName(e))}</b></span><span>中国份额 ${chinaCount}/${lineupCount}<b>${fmt(chinaShare)} 枚</b></span></div>
+   <h3>参赛阵容 · ${escapeHtml(e.team)}</h3><div class="roster">${roster}</div>${e.staff?`<p>${escapeHtml(e.staff)}</p>`:''}
+   ${e.note?`<p>${escapeHtml(e.note)}</p>`:''}<h3>赛果与来源</h3><div class="links">${links(e.source)}</div>`;
+ }else{
+   const p=players.get(key);
+   if(!p)return;
+   const won=events.filter(e=>names(e).includes(key));
+   content=`<div class="kicker">个人奖牌榜 · 金牌优先排名 ${p.rank}</div><h2 id="dialog-title">${escapeHtml(displayName(key))}</h2>
+   ${p.bestChineseName?`<p>${escapeHtml(key)}</p>`:''}<div class="facts">${keys.map((k,i)=>`<span>${labels[i]}<b>${p[k]}</b></span>`).join('')}</div>
+   <h3>获奖记录</h3>${won.map(e=>`<button class="won" data-event="${e.uid}">${chip(e)}<span>${e.year} · ${escapeHtml(eventName(e))}<small>${escapeHtml(e.location.split('，')[0])} · ${escapeHtml(teamName(e))}</small></span></button>`).join('')}
+   <h3>资料来源</h3><div class="links">${links(p.wbfSources)}</div>`;
+ }
+ if(remember)stack.push([type,key]);
+ $('#back').hidden=stack.length<2;
+ $('#dialog-content').innerHTML=content;
+ if(!dialog.open)dialog.showModal();
+ dialog.scrollTop=0;$('.dialog-close').focus({preventScroll:true});
 }
-
-function renderPlayers() {
-  const filtered = filteredPlayers();
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  state.playerPage = Math.min(state.playerPage, pages);
-  const page = filtered.slice((state.playerPage - 1) * PAGE_SIZE, state.playerPage * PAGE_SIZE);
-  $("#player-count").textContent = `${filtered.length} 名中国选手`;
-  $("#player-page").textContent = `${state.playerPage} / ${pages}`;
-  $("#player-prev").disabled = state.playerPage <= 1;
-  $("#player-next").disabled = state.playerPage >= pages;
-  $("#player-table").innerHTML = page.map((player) => `
-    <tr data-player="${escapeHtml(player.englishName)}"><td><span class="rank-number">${player.rank}</span></td><td><span class="cell-primary">${escapeHtml(playerDisplayName(player))}</span>${playerSecondaryName(player) ? `<span class="cell-secondary">${escapeHtml(playerSecondaryName(player))}</span>` : ""}</td><td>${player.gold}</td><td>${player.silver}</td><td>${player.bronze}</td><td><strong>${player.total}</strong></td></tr>`).join("");
-  $("#player-cards").innerHTML = page.map((player) => `
-    <article class="mobile-card" data-player="${escapeHtml(player.englishName)}"><div class="mobile-card-head"><div><h4>${escapeHtml(playerDisplayName(player))}</h4>${playerSecondaryName(player) ? `<small>${escapeHtml(playerSecondaryName(player))}</small>` : ""}</div><span class="rank-number">#${player.rank}</span></div><p>金 ${player.gold} · 银 ${player.silver} · 铜 ${player.bronze} · 总计 ${player.total}</p></article>`).join("");
-}
-
-function renderMethod() {
-  $("#method-list").innerHTML = DATA.methodology.map((item) => `<article class="method-row"><strong>${escapeHtml(item.item)}</strong><p>${escapeHtml(item.rule)}</p><p>${escapeHtml(item.handling)}</p><div class="source-list inline-sources">${sourceLinks(item.source)}</div></article>`).join("");
-}
-
+$('#back').onclick=()=>{stack.pop();openDetail(...stack.at(-1),false);};
+$('.dialog-close').onclick=()=>dialog.close();
+dialog.onclose=()=>stack=[];
+dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){setBasis(false);menu(false);}});
+document.addEventListener('click',e=>{
+ const t=e.target;
+ if(!t.closest('.pick'))setBasis(false);
+ if(!t.closest('#menu'))menu(false);
+ if(t.closest('#feedback-form'))return;
+ const a=t.closest('a[href^="#"]');
+ if(a){e.preventDefault();gotoSection(a.hash.slice(1));return;}
+ const b=t.closest('[data-event],[data-player],[data-reset],[data-page]');
+ if(!b)return;
+ const d=b.dataset;
+ if(d.event)openDetail('event',d.event);
+ else if(d.player)openDetail('player',d.player);
+ else if(d.reset)reset(d.reset);
+ else if(d.page){
+    state[d.kind+'Page']=+d.page;render(d.kind);
+    $('#records').scrollIntoView({block:'start'});$('#'+d.kind+'-search').focus({preventScroll:true});
+ }
+});
 const FEEDBACK_TYPE_LABELS = { name: "补充/更正中文姓名", data: "数据错漏", other: "其他" };
 
 function normalizeFeedbackPlayerName(value) {
@@ -344,41 +477,5 @@ function setupFeedbackForm() {
   });
 }
 
-function showEvent(uid) {
-  const event = DATA.events.find((item) => item.uid === uid);
-  if (!event) return;
-  $("#dialog-content").innerHTML = `<div class="dialog-inner"><p class="kicker">${escapeHtml(event.recordId)}</p><h2>${escapeHtml(event.event)}</h2><p class="dialog-subtitle">${escapeHtml(event.championship)}</p><div class="detail-grid"><div class="detail-item"><span>比赛时间</span><strong>${escapeHtml(event.date)}</strong></div><div class="detail-item"><span>地点</span><strong>${escapeHtml(event.location)}</strong></div><div class="detail-item"><span>名次 / 奖牌</span><strong>第${event.rank}名 · ${escapeHtml(event.medal)}</strong></div><div class="detail-item"><span>中国奖牌份额</span><strong>${Math.round(Number(event.fraction?.chinaShare || 0) * 100)}%（${event.fraction?.chinaCount || 0}/${event.fraction?.lineupCount || 0}）</strong></div></div><div class="dialog-section"><h3>获奖队 / 组合</h3><p>${escapeHtml(event.team)}</p></div><div class="dialog-section"><h3>完整参赛阵容</h3><p>${escapeHtml(event.lineup)}</p></div>${event.staff ? `<div class="dialog-section"><h3>领队 / 教练 / NPC</h3><p>${escapeHtml(event.staff)}</p></div>` : ""}${event.fraction?.foreignTeammates ? `<div class="dialog-section"><h3>外籍队友</h3><p>${escapeHtml(event.fraction.foreignTeammates)}</p></div>` : ""}${event.note ? `<div class="dialog-section"><h3>资料备注</h3><p>${escapeHtml(event.note)}</p></div>` : ""}<div class="dialog-section"><h3>WBF来源</h3><div class="source-list">${sourceLinks(event.source)}</div></div></div>`;
-  $("#detail-dialog").showModal();
-}
-
-function showPlayer(englishName) {
-  const player = DATA.players.find((item) => item.englishName === englishName);
-  if (!player) return;
-  const medalDetails = [["金牌项目", player.goldDetails], ["银牌项目", player.silverDetails], ["铜牌项目", player.bronzeDetails]].filter(([, value]) => value);
-  $("#dialog-content").innerHTML = `<div class="dialog-inner"><p class="kicker">个人奖牌榜 · 第${player.rank}名</p><h2>${escapeHtml(playerDisplayName(player))}</h2>${playerSecondaryName(player) ? `<p class="dialog-subtitle">${escapeHtml(playerSecondaryName(player))}</p>` : ""}<div class="detail-grid"><div class="detail-item"><span>金牌</span><strong>${player.gold}</strong></div><div class="detail-item"><span>银牌</span><strong>${player.silver}</strong></div><div class="detail-item"><span>铜牌</span><strong>${player.bronze}</strong></div></div>${medalDetails.map(([label, value]) => `<div class="dialog-section"><h3>${label}</h3><p>${escapeHtml(value)}</p></div>`).join("")}<div class="dialog-section"><h3>WBF资料来源</h3><div class="source-list">${sourceLinks(player.wbfSources)}</div></div></div>`;
-  $("#detail-dialog").showModal();
-}
-
-function setupDelegatedClicks() {
-  document.addEventListener("click", (event) => {
-    if (event.target.closest("#feedback-form")) return;
-    const eventTarget = event.target.closest("[data-event]");
-    const playerTarget = event.target.closest("[data-player]");
-    if (eventTarget) showEvent(eventTarget.dataset.event);
-    else if (playerTarget) showPlayer(playerTarget.dataset.player);
-  });
-  $(".dialog-close").addEventListener("click", () => $("#detail-dialog").close());
-  $("#detail-dialog").addEventListener("click", (event) => { if (event.target === $("#detail-dialog")) $("#detail-dialog").close(); });
-}
-
-populateSummary();
-renderMedalTrend();
-renderPreviews();
-setupTabs();
-setupEventFilters();
-setupPlayerFilters();
-setupDelegatedClicks();
-setupFeedbackForm();
-renderEvents();
-renderPlayers();
-renderMethod();
+summary();latestRows();drawChart();render('event');render('player');methodology();setupFeedbackForm();
+if(location.hash)requestAnimationFrame(()=>gotoSection(location.hash.slice(1),false));
