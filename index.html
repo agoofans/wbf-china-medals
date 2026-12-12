@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
+    <meta charset="UTF-8" />
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-B8DV6CYRSK"></script>
     <script>
@@ -9,187 +10,151 @@
       gtag('js', new Date());
       gtag('config', 'G-B8DV6CYRSK');
     </script>
-    <meta charset="UTF-8" />
+    <!-- End Google tag -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#071b2e" />
+    <meta name="theme-color" content="#081a33" />
     <meta name="description" content="基于WBF成绩数据库、公报与官方结果页整理的中国（CHN）世界桥牌奖牌档案。" />
     <meta property="og:title" content="中国桥牌世界奖牌档案" />
     <meta property="og:description" content="WBF正式世界锦标赛前三名中的中国选手、个人奖牌榜与可检索赛事档案。" />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="og.png" />
     <title>中国桥牌世界奖牌档案</title>
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="preload" as="image" href="cards.svg">
+    <link rel="stylesheet" href="styles.css?v=261212">
+    <script defer src="data.js?v=261212"></script>
+    <script defer src="app.js?v=261212"></script>
   </head>
-  <body>
+  <body id="top">
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-comment" viewBox="0 0 24 24"><path d="M21 14a3 3 0 0 1-3 3H9l-6 4V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3Z"/><path d="M7 8h10M7 12h6"/></symbol><symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l4-5 4 2 6-8"/></symbol><symbol id="i-award" viewBox="0 0 24 24"><path d="M7 3h10v5c0 5-2 7-5 7s-5-2-5-7zM7 5H3v2c0 3 2 5 5 5M17 5h4v2c0 3-2 5-5 5M12 15v5m-4 1h8"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.1"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol><symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9m-9 4h4"/></symbol><symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol></defs></svg>
     <header class="topbar">
-      <a class="brand" href="#top" aria-label="返回首页">
-        <span class="brand-mark">♠</span>
-        <span>中国桥牌世界奖牌档案</span>
-      </a>
-      <nav class="top-actions" aria-label="页面操作">
-        <a class="quiet-link" href="#feedback">反馈错漏</a>
-        <a class="button button-light" href="#records">浏览数据</a>
-      </nav>
+      <div class="wrap topline">
+        <a class="brand" href="#top">
+          <svg width="36" height="40" viewBox="0 0 40 44" aria-hidden="true"><path fill="#ebc984" d="M20 1C14 8 2 15 2 25c0 11 13 14 17 4-1 6-3 10-7 12h16c-4-2-6-6-7-12 4 10 17 7 17-4C38 15 26 8 20 1Z"/><path fill="#091b35" d="M20 11q0 9-8 12 8 1 8 7 0-6 8-7-8-3-8-12"/></svg>
+          <span>中国桥牌档案<small>CHINA BRIDGE ARCHIVE</small></span>
+        </a>
+        <nav id="nav" aria-label="主导航">
+          <a href="#top" aria-current="location">总览</a>
+          <a href="#events">赛事档案</a>
+          <a href="#players">个人奖牌榜</a>
+          <a href="#method">统计口径</a>
+        </nav>
+        <a class="feedback-link" href="#feedback"><svg class="icon" aria-hidden="true"><use href="#i-comment"/></svg>反馈错漏</a>
+        <button id="menu" aria-label="展开导航" aria-controls="nav" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      </div>
     </header>
-
-    <main id="top">
-      <section class="hero">
-        <div class="hero-copy">
-          <p class="eyebrow">WORLD BRIDGE FEDERATION · CHINA</p>
-          <h1>中国桥牌<br /><span>世界奖牌档案</span></h1>
-          <p class="hero-lede">
-            从1991年至2026年，逐项核对WBF数据库、赛事结果页与官方公报，记录中国（CHN）选手在世界锦标赛正式项目中的前三名成绩。
-          </p>
-          <div class="hero-meta">
-            <span class="live-dot"></span>
-            <span>数据截至 <strong id="data-through">2026-08-20</strong></span>
-            <span class="meta-separator">·</span>
-            <span>香港、澳门、中华台北按独立NBO统计</span>
-          </div>
-        </div>
-        <aside class="gold-display" aria-label="中国金牌总数">
-          <span class="display-label">CURRENT GOLD TOTAL</span>
-          <strong id="hero-gold">24.00</strong>
-          <span class="display-unit">枚折算金牌</span>
-          <div class="display-rule"></div>
-          <p>以2023年官方累计为基准，加上其后可核验正式项目。跨国组合按CHN选手比例折算。</p>
-        </aside>
-      </section>
-
-      <section class="summary-shell" aria-labelledby="summary-title">
-        <div class="section-heading compact">
-          <div>
-            <p class="kicker">AT A GLANCE</p>
-            <h2 id="summary-title">截至最新完赛节点</h2>
-          </div>
-          <p id="latest-event" class="heading-note"></p>
-        </div>
-        <div class="medal-grid">
-          <article class="medal-card gold"><span>金牌</span><strong id="gold-total">24.00</strong><small>官方基准推算</small></article>
-          <article class="medal-card silver"><span>银牌</span><strong id="silver-total">35.92</strong><small>官方基准推算</small></article>
-          <article class="medal-card bronze"><span>铜牌</span><strong id="bronze-total">44.83</strong><small>官方基准推算</small></article>
-          <article class="medal-card total"><span>总计</span><strong id="medal-total">104.75</strong><small>Official-aligned estimate</small></article>
-        </div>
-        <div class="scope-note">
-          <strong>两套数字同时保留：</strong>
-          <span id="scope-note-text"></span>
-        </div>
-      </section>
-
-      <section class="trend-section" aria-labelledby="trend-title">
-        <div class="trend-card">
-          <div class="trend-head">
-            <div>
-              <p class="kicker">MEDAL HISTORY</p>
-              <h2 id="trend-title">中国奖牌累计变化</h2>
-              <p>按获奖年份累计折算金、银、铜及总奖牌数；2023年的WBF未拆分历史调整在该节点统一计入。</p>
-            </div>
-            <div class="trend-legend" aria-label="图例">
-              <span><i class="legend-swatch gold-line"></i>金牌</span>
-              <span><i class="legend-swatch silver-line"></i>银牌</span>
-              <span><i class="legend-swatch bronze-line"></i>铜牌</span>
-              <span><i class="legend-swatch total-line"></i>总计</span>
+    <main>
+      <section class="hero" aria-labelledby="title">
+        <svg class="waves" viewBox="0 0 1600 400" preserveAspectRatio="none" aria-hidden="true"><path d="M300 478 C705 265, 1250 425,1680 20" /><path d="M313 478 C722 256, 1262 419,1680 6" /><path d="M326 478 C739 247, 1274 413,1680 -8" /><path d="M339 478 C756 238, 1286 407,1680 -22" /><path d="M352 478 C773 229, 1298 401,1680 -36" /><path d="M365 478 C790 220, 1310 395,1680 -50" /><path d="M378 478 C807 211, 1322 389,1680 -64" /><path d="M391 478 C824 202, 1334 383,1680 -78" /><path d="M404 478 C841 193, 1346 377,1680 -92" /><path d="M417 478 C858 184, 1358 371,1680 -106" /><path d="M430 478 C875 175, 1370 365,1680 -120" /><path d="M443 478 C892 166, 1382 359,1680 -134" /><path d="M456 478 C909 157, 1394 353,1680 -148" /><path d="M469 478 C926 148, 1406 347,1680 -162" /><path d="M482 478 C943 139, 1418 341,1680 -176" /><path d="M495 478 C960 130, 1430 335,1680 -190" /><path d="M508 478 C977 121, 1442 329,1680 -204" /><path d="M521 478 C994 112, 1454 323,1680 -218" /><path d="M534 478 C1011 103, 1466 317,1680 -232" /><g opacity=".55"><path d="M-10 298 C300 210 460 568 835 339 S1300 268 1630 383"/><path d="M-10 304 C300 218 460 566 835 345 S1300 273 1630 387"/><path d="M-10 310 C300 226 460 564 835 351 S1300 278 1630 391"/><path d="M-10 316 C300 234 460 562 835 357 S1300 283 1630 395"/><path d="M-10 322 C300 242 460 560 835 363 S1300 288 1630 399"/><path d="M-10 328 C300 250 460 558 835 369 S1300 293 1630 403"/><path d="M-10 334 C300 258 460 556 835 375 S1300 298 1630 407"/><path d="M-10 340 C300 266 460 554 835 381 S1300 303 1630 411"/><path d="M-10 346 C300 274 460 552 835 387 S1300 308 1630 415"/><path d="M-10 352 C300 282 460 550 835 393 S1300 313 1630 419"/><path d="M-10 358 C300 290 460 548 835 399 S1300 318 1630 423"/><path d="M-10 364 C300 298 460 546 835 405 S1300 323 1630 427"/></g></svg>
+        <div class="wrap stage">
+          <img class="deck" src="cards.svg" alt="" width="660" height="498" fetchpriority="high">
+          <div class="hero-copy">
+            <div class="eyebrow">WORLD BRIDGE FEDERATION <b></b> 1991 – <span id="end-year">2026</span></div>
+            <h1 id="title">中国桥牌<span>世界奖牌档案</span></h1>
+            <p id="coverage"></p>
+            <div id="medals" aria-live="polite"></div>
+            <div class="hero-note">
+              <div class="pick">
+                <button class="basis" aria-expanded="false" aria-controls="bases" id="basis"><span id="basis-label">公报基准推算</span><i></i></button>
+                <div id="bases" hidden>
+                  <button data-base="officialAlignedEstimate" aria-pressed="true">公报基准推算<small>含 2023 年公报中未分配到单项的 1 银、5 铜</small></button>
+                  <button data-base="auditable" aria-pressed="false">逐项折算<small>仅根据档案内各项获奖阵容计算</small></button>
+                </div>
+              </div>
+              <a href="#method" aria-label="查看统计口径" title="查看统计口径"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg></a>
+              <span class="divider"></span><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg> <span>更新于 <time id="data-through"></time></span>
             </div>
           </div>
-          <div id="medal-trend" class="trend-chart"></div>
         </div>
       </section>
-
-      <section class="feature-grid">
-        <article class="feature-card leaderboard-preview">
-          <div class="card-head">
-            <div><p class="kicker">LEADERS</p><h2>个人奖牌榜</h2></div>
-            <button class="text-button" data-jump="players">查看完整榜单 →</button>
-          </div>
-          <div id="leader-preview" class="leader-list"></div>
-        </article>
-        <article class="feature-card latest-preview">
-          <div class="card-head">
-            <div><p class="kicker">LATEST</p><h2>最近获奖记录</h2></div>
-            <button class="text-button" data-jump="events">全部赛事 →</button>
-          </div>
-          <div id="latest-preview" class="latest-list"></div>
-        </article>
-      </section>
-
-      <section id="records" class="records-section">
-        <div class="section-heading">
-          <div><p class="kicker">ARCHIVE</p><h2>可检索档案</h2></div>
-          <p class="heading-note">所有成绩、名次和阵容以WBF英文数据库或官方结果页为准。</p>
+      <div class="wrap main-content">
+        <div class="overview">
+          <section class="panel trend-box">
+            <div class="panel-heading">
+              <h2><svg class="icon" aria-hidden="true"><use href="#i-trend"/></svg>奖牌走势</h2>
+              <div class="switch" aria-label="趋势统计方式">
+                <button aria-pressed="true" data-mode="sum">累计</button>
+                <button aria-pressed="false" data-mode="year">年度</button>
+              </div>
+            </div>
+            <div id="legend" aria-label="选择图表显示的奖牌"></div>
+            <div class="chart">
+              <div id="medal-trend" tabindex="0" role="group" aria-label="历年奖牌走势，用左右方向键查看各年数值"></div>
+              <div id="tooltip" hidden></div>
+            </div>
+            <p id="chart-note"></p>
+          </section>
+          <section class="panel latest-box">
+            <div class="panel-heading">
+              <h2><svg class="icon" aria-hidden="true"><use href="#i-award"/></svg>最新获奖</h2>
+              <a class="more" href="#events">查看全部</a>
+            </div>
+            <div id="latest"></div>
+          </section>
         </div>
-
-        <div class="tabs" role="tablist" aria-label="档案分类">
-          <button class="tab active" role="tab" aria-selected="true" data-tab="events">赛事明细</button>
-          <button class="tab" role="tab" aria-selected="false" data-tab="players">个人奖牌榜</button>
-          <button class="tab" role="tab" aria-selected="false" data-tab="method">统计口径</button>
-        </div>
-
-        <section class="panel active" data-panel="events" aria-label="赛事明细">
-          <div class="filterbar">
-            <label class="search-field"><span>搜索</span><input id="event-search" type="search" placeholder="赛事、项目、队名或选手" /></label>
-            <label><span>奖牌</span><select id="event-medal"><option value="">全部</option><option>金牌</option><option>银牌</option><option>铜牌</option></select></label>
-            <label><span>年份</span><select id="event-year"><option value="">全部年份</option></select></label>
-            <label><span>阵容</span><select id="event-foreign"><option value="">全部</option><option value="是">含外籍队友</option><option value="否">全CHN阵容</option></select></label>
+        <section class="panel archive" id="records" aria-label="奖牌档案查询">
+          <div class="tabs" aria-label="查询类型">
+            <a id="events" href="#events" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg>赛事档案 <span id="ne"></span></a>
+            <a id="players" href="#players"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg>个人奖牌榜 <span id="np"></span></a>
           </div>
-          <div class="result-line"><strong id="event-count"></strong><span>点击任一记录查看完整阵容与来源</span></div>
-          <div class="table-wrap"><table><thead><tr><th>时间 / 地点</th><th>赛事与项目</th><th>奖牌</th><th>获奖队 / 组合</th><th>中国份额</th></tr></thead><tbody id="event-table"></tbody></table></div>
-          <div id="event-cards" class="mobile-cards"></div>
-          <div class="pagination"><button id="event-prev">上一页</button><span id="event-page"></span><button id="event-next">下一页</button></div>
-        </section>
-
-        <section class="panel" data-panel="players" aria-label="个人奖牌榜">
-          <div class="filterbar player-filters">
-            <label class="search-field"><span>搜索</span><input id="player-search" type="search" placeholder="中文名或WBF英文名" /></label>
-            <label><span>排序</span><select id="player-sort"><option value="rank">综合排名</option><option value="gold">金牌优先</option><option value="total">奖牌总数</option></select></label>
+          <div id="events-panel">
+            <div class="filters">
+              <label class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" aria-label="搜索赛事" id="event-search" placeholder="搜索赛事、地点、队名或选手"></label>
+              <select aria-label="年份" id="event-year"><option value="">全部年份</option></select>
+              <select aria-label="奖牌" id="event-medal"><option value="">全部奖牌</option><option>金牌</option><option>银牌</option><option>铜牌</option></select>
+              <select aria-label="项目" id="event-type"><option value="">全部项目</option><option>团体</option><option>双人</option><option>个人</option><option>一副一比</option></select>
+              <select aria-label="参赛阵容" id="event-foreign"><option value="">全部阵容</option><option value="否">全 CHN</option><option value="是">跨协会组合</option></select>
+              <button class="reset" data-reset="event">重置</button>
+            </div>
+            <div class="results" id="event-count" aria-live="polite"></div>
+            <table class="listing event-list">
+              <thead><tr><th>比赛时间 / 地点</th><th>项目 / 赛事</th><th>奖牌</th><th>获奖队伍或组合 / 中国选手</th><th>中国份额</th></tr></thead>
+              <tbody id="event-table"></tbody>
+            </table>
+            <div class="pager" id="event-pager"></div>
           </div>
-          <div class="result-line"><strong id="player-count"></strong><span>个人奖牌数不做国家份额折算；每位获奖选手各记一次个人奖牌</span></div>
-          <div class="table-wrap"><table><thead><tr><th>排名</th><th>选手</th><th>金</th><th>银</th><th>铜</th><th>总计</th></tr></thead><tbody id="player-table"></tbody></table></div>
-          <div id="player-cards" class="mobile-cards"></div>
-          <div class="pagination"><button id="player-prev">上一页</button><span id="player-page"></span><button id="player-next">下一页</button></div>
-        </section>
-
-        <section class="panel" data-panel="method" aria-label="统计口径">
-          <div class="method-grid">
-            <div><p class="kicker">METHODOLOGY</p><h3>什么被计入，什么被排除</h3><p class="body-note">网站按统一口径整理正式世界锦标赛领奖台成绩，并保留每条记录的WBF结果来源。</p></div>
-            <div id="method-list" class="method-list"></div>
+          <div id="players-panel" hidden>
+            <div class="filters">
+              <label class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" aria-label="搜索选手" id="player-search" placeholder="搜索中文名或 WBF 英文名"></label>
+              <select aria-label="个人排名方式" id="player-sort"><option value="rank">金牌优先</option><option value="total">奖牌总数优先</option></select>
+              <button class="reset" data-reset="player">重置</button>
+            </div>
+            <div class="results" id="player-count" aria-live="polite"></div>
+            <table class="listing player-list"><thead><tr><th>排名</th><th>选手</th><th>金牌</th><th>银牌</th><th>铜牌</th><th>合计</th></tr></thead><tbody id="player-table"></tbody></table>
+            <div class="pager" id="player-pager"></div>
           </div>
         </section>
-      </section>
-
-      <section id="feedback" class="feedback-section" aria-labelledby="feedback-title">
-        <div class="feedback-shell">
-          <div class="feedback-copy">
-            <p class="kicker">CONTRIBUTE</p>
-            <h2 id="feedback-title">发现错漏？请告诉我</h2>
-            <p>欢迎指出比赛记录、阵容、奖牌折算或中文姓名中的问题，也可以补充可靠的WBF页面、公报或国内桥牌资料。</p>
-          </div>
+        <section id="method" class="panel notes">
+          <h2><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>统计口径与来源</h2>
+          <p id="explain"></p>
+          <div id="method-list"></div>
+        </section>
+        <section id="feedback" class="panel notes">
+          <h2><svg class="icon" aria-hidden="true"><use href="#i-comment"/></svg>反馈错漏</h2>
+          <p>欢迎补充选手中文姓名、更正获奖记录或提供可靠的赛果来源。</p>
           <form id="feedback-form" class="feedback-form">
             <label><span>反馈类型</span><select id="feedback-type" required><option value="name" selected>补充/更正中文姓名</option><option value="data">数据错漏</option><option value="other">其他</option></select></label>
             <label><span>称呼（选填）</span><input id="feedback-name" type="text" maxlength="80" autocomplete="name" placeholder="您的姓名或昵称" /></label>
             <section id="feedback-name-section" class="feedback-name-section full-span" aria-labelledby="feedback-name-section-title">
-              <div class="feedback-name-head"><div><strong id="feedback-name-section-title">中文姓名对应</strong><small>输入或选择WBF英文拼音后，会自动列出该选手的获奖成绩。</small></div><button id="feedback-add-name" class="feedback-add-name" type="button">＋ 添加一行</button></div>
+              <div class="feedback-name-head"><div><strong id="feedback-name-section-title">中文姓名对应</strong><small>选择 WBF 英文名后，可核对该选手的获奖记录。</small></div><button id="feedback-add-name" class="feedback-add-name" type="button">＋ 添加一行</button></div>
               <div class="feedback-name-table-wrap"><table class="feedback-name-table"><thead><tr><th>WBF姓名拼音</th><th>比赛成绩</th><th>中文姓名</th><th></th></tr></thead><tbody id="feedback-name-rows"></tbody></table></div>
               <datalist id="feedback-player-options"></datalist>
             </section>
-            <label id="feedback-subject-field" class="full-span" hidden><span>简要标题</span><input id="feedback-subject" type="text" maxlength="160" placeholder="例如：2018青年团体阵容可能漏了一位选手" /></label>
+            <label id="feedback-subject-field" class="full-span" hidden><span>简要标题</span><input id="feedback-subject" type="text" maxlength="160" placeholder="简述需要更正的赛事或选手信息" /></label>
             <label id="feedback-details-field" class="full-span"><span id="feedback-details-label">补充说明（选填）</span><textarea id="feedback-details" rows="5" maxlength="4000" placeholder="可补充资料出处、同届比赛或搭档等判断依据。"></textarea></label>
             <label><span>资料链接（选填）</span><input id="feedback-source" type="url" maxlength="500" inputmode="url" placeholder="https://…" /></label>
             <label><span>联系邮箱（选填）</span><input id="feedback-email" type="email" maxlength="254" autocomplete="email" placeholder="方便需要时进一步核实" /></label>
             <div class="feedback-botcheck" aria-hidden="true"><input id="feedback-botcheck" type="checkbox" tabindex="-1" autocomplete="off" /></div>
-            <div class="feedback-submit full-span"><button class="button button-dark" type="submit">提交反馈</button><small>无需登录；提交内容将直接发送给网站整理者。</small></div>
+            <div class="feedback-submit full-span"><button class="button button-dark" type="submit">提交反馈</button><small>无需登录，内容将发送给档案整理者。</small></div>
             <p id="feedback-status" class="feedback-status full-span" role="status" aria-live="polite"></p>
           </form>
-        </div>
-      </section>
+        </section>
+      </div>
     </main>
-
-    <footer>
-      <div><strong>中国桥牌世界奖牌档案</strong><p>独立整理项目，不代表WBF或中国桥牌协会官方立场。</p></div>
-      <div><p>赛果与阵容：WBF数据库 / 官方公报</p><p>中文姓名：国内公开资讯交叉核对</p></div>
-    </footer>
-
-    <dialog id="detail-dialog"><button class="dialog-close" aria-label="关闭">×</button><div id="dialog-content"></div></dialog>
-    <script src="data.js"></script>
-    <script src="app.js"></script>
+    <footer><div class="wrap"><span>中国桥牌世界奖牌档案 · 独立整理，与 WBF 及中国桥牌协会无隶属关系。</span><a href="#top">返回顶部</a></div></footer>
+    <dialog aria-labelledby="dialog-title" id="detail-dialog">
+      <div class="dialog-nav"><button id="back" hidden>返回上一条</button><button class="dialog-close" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <div id="dialog-content"></div>
+    </dialog>
   </body>
 </html>
