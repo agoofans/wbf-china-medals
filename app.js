@@ -9,6 +9,11 @@ const labels = ['金牌','银牌','铜牌','总计'];
 const colors = ['#daa12d','#8496ae','#bc7144','#235dc3'];
 const players = new Map(DATA.players.map(p=>[p.englishName,p]));
 const displayName = name => players.get(name)?.bestChineseName || name;
+const nameStatus = p => !p.bestChineseName ? 'english' : p.namePending ? 'pending' : 'confirmed';
+const star = '<sup class="name-star" aria-label="中文名待核实" title="中文名与英文登记名的对应待核实">*</sup>';
+const nameHTML = name => escapeHtml(displayName(name)) + (players.get(name)?.namePending ? star : '');
+// Only use a corrected spelling on the board when the original roster has a typo.
+const englishLabel = p => p.englishName==='Kaiwen Yu' ? p.alternateName : p.englishName;
 const events = [...DATA.events].reverse().sort((a,b)=>b.year-a.year);
 const names = e => e.chinaPlayers.split('；');
 const base = DATA.meta;
@@ -24,11 +29,12 @@ function eventName(e) {
   if(title)return /^U\d+/.test(e.event)?e.event.split(' ')[0]+' '+title:title;
   return (e.event.match(/^U\d+/)?.[0]||'青年')+' '+(e.event.includes('Women')?'女子':'')+category(e);
 }
-function teamName(e){
-  if(category(e)==='双人')return e.lineup.split('；').map(t=>displayName(t.split(' [')[0])).join(' / ');
-  if(category(e)==='个人')return displayName(e.chinaPlayers);
+function teamName(e,label=displayName){
+  if(category(e)==='双人')return e.lineup.split('；').map(t=>label(t.split(' [')[0])).join(' / ');
+  if(category(e)==='个人')return label(e.chinaPlayers);
   return teamNames[e.team]||e.team;
 }
+const teamHTML=e=>category(e)==='双人'||category(e)==='个人'?teamName(e,nameHTML):escapeHtml(teamName(e));
 function medal(index,id) {
   const stops=[
     ['#ac650e','#ffdf76','#fff2b2','#e29722','#ffcb53'],
@@ -53,7 +59,7 @@ function latestRows(){
   $('#latest').innerHTML=events.slice(0,4).map((e,i)=>`<button class="latest" data-event="${e.uid}">
     <span class="medal-icon">${medal(e.rank-1,'recent'+i)}</span>
     <span class="win"><strong>${escapeHtml(eventName(e))} <em class="${keys[e.rank-1]}">${e.medal}</em></strong>
-      <small>${escapeHtml(teamName(e))}</small></span>
+      <small>${teamHTML(e)}</small></span>
     <span class="when">${e.date.slice(-10).replaceAll('-','.')}<small>${escapeHtml(e.location.split('，')[0])}</small></span>
     </button>`).join('');
 }
@@ -148,7 +154,43 @@ new ResizeObserver(drawChart).observe(chart);
 
 // Archive search accepts both WBF name order and surname-first spelling.
 const compact=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[^a-z0-9\u3400-\u9fff]/g,'');
-const alias=name=>[name,name.split(' ').reverse().join(' '),name.split(' ').at(-1)+name.split(' ').slice(0,-1).join(''),displayName(name)].map(compact).join('|');
+function alias(name){
+ const variants=[name,players.get(name)?.alternateName].filter(Boolean);
+ return [...variants.flatMap(v=>{
+    const parts=v.split(' ');
+    return [v,[parts.at(-1),...parts.slice(0,-1)].join(' '),[...parts].reverse().join(' ')];
+ }),displayName(name)].map(compact).join('|');
+}
+for(const option of [...$('#player-status').options]) {
+ if(!option.value)continue;
+ const count=DATA.players.filter(p=>nameStatus(p)===option.value).length;
+ if(count)option.textContent+=' ('+count+')';
+ else option.remove();
+}
+// Prefer a complete name over substring matches (e.g. Yu Yun, Yunpeng Chen).
+const playerIndex=new Map(DATA.players.map(p=>[p.englishName,alias(p.englishName)]));
+function matchPlayer(q,exactOnly=false) {
+ if(!q.length)return ()=>true;
+ const normalized=q.join('');
+ const exact=new Set([...playerIndex].filter(([,names])=>names.split('|').includes(normalized)).map(([k])=>k));
+ if(exact.size)return k=>exact.has(k);
+ return exactOnly?null:k=>matches(playerIndex.get(k),q);
+}
+function loadNameFilter(){
+ const status=new URLSearchParams(location.search).get('names');
+ const select=$('#player-status');
+ select.value=[...select.options].some(option=>option.value===status)?status:'';
+}
+function saveNameFilter(){
+ const url=new URL(location.href);
+ const status=$('#player-status').value;
+ if(status)url.searchParams.set('names',status);
+ else url.searchParams.delete('names');
+ if(url.href!==location.href)history.replaceState(null,'',url.href);
+}
+loadNameFilter();
+$('#player-status').addEventListener('input',saveNameFilter);
+window.addEventListener('popstate',()=>{ loadNameFilter();render('player'); });
 const eventIndex=new Map(events.map(e=>[e.uid,[e.date,e.event,e.recordId,e.location,e.championship,e.team,e.lineup,e.medal,eventName(e),teamName(e),category(e)].map(compact).join('|')+'|'+names(e).map(alias).join('|')]));
 const searchWords=s=>s.trim().split(/\s+/).map(compact).filter(Boolean);
 const matches=(s,q)=>q.every(t=>s.includes(t));
@@ -159,11 +201,11 @@ const eventRows=events.map(e=>`<tr data-event="${e.uid}">
   <td><strong>${escapeHtml(day(e))}</strong><small>${escapeHtml(e.location)}</small></td>
   <td>${asButton('event',e.uid,eventName(e))}<small>${escapeHtml(e.championship)}</small></td>
   <td>${chip(e)}</td>
-  <td><strong>${escapeHtml(teamName(e))}</strong><small>${escapeHtml(category(e)==='双人'?e.team:names(e).map(displayName).join('、'))}</small></td>
+  <td><strong>${teamHTML(e)}</strong><small>${category(e)==='双人'?escapeHtml(e.team):names(e).map(nameHTML).join('、')}</small></td>
   <td><strong>${(100*e.fraction.chinaShare).toFixed(1).replace(/\.0$/,'')}%</strong><small>${e.chinaPlayerCount}/${e.fraction.lineupCount} CHN</small></td>
   </tr>`);
 function playerRow(p,rank){
- return `<tr data-player="${escapeHtml(p.englishName)}"><td><b class="rank r${rank}">${rank}</b></td><td>${asButton('player',p.englishName,displayName(p.englishName))}${p.bestChineseName?`<small>${escapeHtml(p.englishName)}</small>`:''}</td><td>${p.gold}</td><td>${p.silver}</td><td>${p.bronze}</td><td><b>${p.total}</b></td></tr>`;
+ return `<tr data-player="${escapeHtml(p.englishName)}"><td><b class="rank r${rank}">${rank}</b></td><td><button data-player="${escapeHtml(p.englishName)}">${nameHTML(p.englishName)}</button>${p.bestChineseName?`<small>${escapeHtml(englishLabel(p))}</small>`:''}</td><td>${p.gold}</td><td>${p.silver}</td><td>${p.bronze}</td><td><b>${p.total}</b></td></tr>`;
 }
 
 $('#event-year').insertAdjacentHTML('beforeend',Array.from({length:endYear-firstYear+1},(_,i)=>`<option value="${endYear-i}">${endYear-i} 年</option>`).join(''));
@@ -173,19 +215,22 @@ function render(kind){
   let rows;
   if(isEvents){
     const q=searchWords($('#event-search').value);
+    const found=q.length?matchPlayer(q,true):null;
     const year=$('#event-year').value,medal=$('#event-medal').value,type=$('#event-type').value,mix=$('#event-foreign').value;
-    const filtered=events.filter(e=>(!year||e.year===+year)&&(!medal||e.medal===medal)&&(!type||category(e)===type)&&(!mix||mix===e.hasForeigners)&&matches(eventIndex.get(e.uid),q));
+    const filtered=events.filter(e=>(!year||e.year===+year)&&(!medal||e.medal===medal)&&(!type||category(e)===type)&&(!mix||mix===e.hasForeigners)&&(found?names(e).some(found):matches(eventIndex.get(e.uid),q)));
     rows=filtered.map(e=>eventRows[events.indexOf(e)]);
     $('#event-count').textContent=`共 ${rows.length} 条获奖记录 · 逐项折算 ${fmt(filtered.reduce((n,e)=>n+e.fraction.chinaShare,0))} 枚`;
   }else{
+    const status=$('#player-status').value;
     const q=searchWords($('#player-search').value),byTotal=$('#player-sort').value==='total';
+    const found=matchPlayer(q);
     const sorted=byTotal?[...DATA.players].sort((a,b)=>b.total-a.total||a.rank-b.rank):DATA.players;
     let rank=1;
     rows=sorted.map((p,i)=>{
      if(!i||p.total!==sorted[i-1].total)rank=i+1;
-     return matches(alias(p.englishName),q)?playerRow(p,byTotal?rank:p.rank):null;
+     return (!status||status===nameStatus(p))&&found(p.englishName)?playerRow(p,byTotal?rank:p.rank):null;
     }).filter(Boolean);
-    $('#player-count').textContent=`共 ${rows.length} 名选手 · 个人奖牌按获奖次数统计`;
+    $('#player-count').textContent=`共 ${rows.length} 名选手 · 按获奖次数统计`;
   }
   const pages=Math.ceil(rows.length/pageSize);
   const page=state[pageKey]=Math.max(1,Math.min(state[pageKey],pages));
@@ -206,6 +251,7 @@ for(const kind of ['event','player']){
 function reset(kind){
  const controls=$$('#'+kind+'s-panel .filters input, #'+kind+'s-panel .filters select');
  controls.forEach(c=>c.value=c.options?c.options[0].value:'');
+ if(kind==='player') saveNameFilter();
  state[kind+'Page']=1;render(kind);
 }
 function yearFilter(year){
@@ -266,22 +312,24 @@ function openDetail(type,key,remember=true){
    const {chinaCount,lineupCount,chinaShare}=e.fraction;
    const roster=e.lineup.split('；').map(line=>{
      const [p,nbo]=line.split(' [');
-     const label=escapeHtml(displayName(p));
-     return nbo==='CHN]'?`<button data-player="${escapeHtml(p)}">${label}${p===displayName(p)?'':`<small>${escapeHtml(p)}</small>`}</button>`:`<span>${escapeHtml(p)}<small>${escapeHtml(nbo.slice(0,-1))}</small></span>`;
+     const label=nameHTML(p);
+     return nbo==='CHN]'?`<button data-player="${escapeHtml(p)}">${label}${p===displayName(p)?'':`<small>${escapeHtml(englishLabel(players.get(p)))}</small>`}</button>`:`<span>${escapeHtml(p)}<small>${escapeHtml(nbo.slice(0,-1))}</small></span>`;
    }).join('');
    content=`<div class="kicker">${e.recordId}　·　${escapeHtml(e.championship)}</div>
    <h2 id="dialog-title">${escapeHtml(eventName(e))} ${chip(e)}</h2>
    <p>${escapeHtml(titles(e))} · ${escapeHtml(e.location)}<br>${escapeHtml(e.date.replace('—',' 至 '))}</p>
-   <div class="facts"><span>${e.rank===3&&e.uid==='WBF-103-103'?'并列第三':'第 '+e.rank+' 名'}<b>${escapeHtml(teamName(e))}</b></span><span>中国份额 ${chinaCount}/${lineupCount}<b>${fmt(chinaShare)} 枚</b></span></div>
-   <h3>参赛阵容 · ${escapeHtml(e.team)}</h3><div class="roster">${roster}</div>${e.staff?`<p>${escapeHtml(e.staff)}</p>`:''}
+   <div class="facts"><span>${e.rank===3&&e.uid==='WBF-103-103'?'并列第三':'第 '+e.rank+' 名'}<b>${teamHTML(e)}</b></span><span>中国份额 ${chinaCount}/${lineupCount}<b>${fmt(chinaShare)} 枚</b></span></div>
+   <h3>参赛阵容 · ${escapeHtml(e.team)}</h3><div class="roster">${roster}</div>${names(e).some(n=>players.get(n)?.namePending)?`<p class="name-key">${star} 中文名与英文登记名的对应待核实</p>`:''}${e.staff?`<p>${escapeHtml(e.staff)}</p>`:''}
    ${e.note?`<p>${escapeHtml(e.note)}</p>`:''}<h3>赛果与来源</h3><div class="links">${links(e.source)}</div>`;
  }else{
    const p=players.get(key);
    if(!p)return;
    const won=events.filter(e=>names(e).includes(key));
-   content=`<div class="kicker">个人奖牌榜 · 金牌优先排名 ${p.rank}</div><h2 id="dialog-title">${escapeHtml(displayName(key))}</h2>
-   ${p.bestChineseName?`<p>${escapeHtml(key)}</p>`:''}<div class="facts">${keys.map((k,i)=>`<span>${labels[i]}<b>${p[k]}</b></span>`).join('')}</div>
-   <h3>获奖记录</h3>${won.map(e=>`<button class="won" data-event="${e.uid}">${chip(e)}<span>${e.year} · ${escapeHtml(eventName(e))}<small>${escapeHtml(e.location.split('，')[0])} · ${escapeHtml(teamName(e))}</small></span></button>`).join('')}
+   content=`<div class="kicker">个人奖牌榜 · 金牌优先排名 ${p.rank}</div><h2 id="dialog-title">${nameHTML(key)}</h2>
+   ${p.bestChineseName?`<p>${escapeHtml(englishLabel(p))}${p.alternateName?(englishLabel(p)===key?' · 另见 '+escapeHtml(p.alternateName):' · 榜单原文 '+escapeHtml(key)):''}</p>`:''}
+   ${p.namePending||!p.bestChineseName?`<div class="name-help"><span>${p.namePending?star+' 中文名与英文登记名的对应待核实':'暂无可核实的中文名'}</span><button type="button" data-correct="${escapeHtml(key)}">${p.namePending?'更正姓名':'补充姓名'} →</button></div>`:''}
+   <div class="facts">${keys.map((k,i)=>`<span>${labels[i]}<b>${p[k]}</b></span>`).join('')}</div>
+   <h3>获奖记录</h3>${won.map(e=>`<button class="won" data-event="${e.uid}">${chip(e)}<span>${e.year} · ${escapeHtml(eventName(e))}<small>${escapeHtml(e.location.split('，')[0])} · ${teamHTML(e)}</small></span></button>`).join('')}
    <h3>资料来源</h3><div class="links">${links(p.wbfSources)}</div>`;
  }
  if(remember)stack.push([type,key]);
@@ -300,6 +348,20 @@ document.addEventListener('click',e=>{
  if(!t.closest('.pick'))setBasis(false);
  if(!t.closest('#menu'))menu(false);
  if(t.closest('#feedback-form'))return;
+ const correct=t.closest('[data-correct]');
+ if(correct){
+   const key=correct.dataset.correct;
+   dialog.close();
+   $('#feedback-type').value='name';
+   const rows=$$('#feedback-name-rows .feedback-name-row');
+   const row=rows.find(r=>r.dataset.player===key)||rows.find(r=>![...r.querySelectorAll('input')].some(c=>c.value.trim()))||addFeedbackNameRow();
+   row.querySelector('.feedback-player-input').value=key;
+   updateFeedbackNameRow(row,true);
+   syncFeedbackType();
+   gotoSection('feedback');
+   row.querySelector('.feedback-chinese-input').focus({preventScroll:true});
+   return;
+ }
  const a=t.closest('a[href^="#"]');
  if(a){e.preventDefault();gotoSection(a.hash.slice(1));return;}
  const b=t.closest('[data-event],[data-player],[data-reset],[data-page]');
@@ -322,7 +384,7 @@ function normalizeFeedbackPlayerName(value) {
 function matchFeedbackPlayer(value, allowUnique = false) {
   const query = normalizeFeedbackPlayerName(value);
   if (!query) return null;
-  const exact = DATA.players.find((player) => normalizeFeedbackPlayerName(player.englishName) === query);
+  const exact = DATA.players.find((player) => [player.englishName,player.alternateName].filter(Boolean).some(n=>normalizeFeedbackPlayerName(n)===query));
   if (exact || !allowUnique || query.length < 3) return exact || null;
   const matches = DATA.players.filter((player) => normalizeFeedbackPlayerName(player.englishName).includes(query));
   return matches.length === 1 ? matches[0] : null;
